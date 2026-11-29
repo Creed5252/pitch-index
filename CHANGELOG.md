@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0 — 2026-11-29
+- SoS is leave-one-out: each opponent is re-rated without the measured team's games, so beating an opponent no longer lowers your SoS and losing to it no longer raises it (decision 0011). `sos_full` keeps the old number for 1.6.
+- Each team carries `rating_se`, `rank_band` and, on thin schedules, `provisional`; each table carries `margin_sd`. Ratings and ranks are unchanged.
+- `model/backtest.py`: weekly out-of-sample check (log loss, accuracy, Brier vs a base-rate baseline) written to `runs/<week>/backtest.json`; `rate.result_probs` and `params.result_model` give win/draw/loss chances.
+- Tests: fixtures carry a date again (five tests had failed since 1.5.0 added last_game); four new tests.
+
 ## 1.5.0 — 2026-11-26
 - MLS NEXT Homegrown Division added, from the public schedule JSON behind mlssoccer.com's viewers (1,792 league games, U13 to U19). MLS NEXT last refreshed that file on 2026-10-29, so its results run through 2026-10-25; the league shows its own results-through date. The Academy Division publishes no results yet.
 - MLS NEXT is ranked within each conference, not nationally: its conferences have not played each other in the public results, and bridging through club strength in other leagues linked almost no teams. It moves to national once cross-conference results appear.
