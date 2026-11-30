@@ -1,0 +1,229 @@
+{
+ "week": "2026-11-23",
+ "methodology": "1.6.0",
+ "scored_weeks": 10,
+ "latest": {
+  "week_of": "2026-11-16",
+  "result_model": {
+   "draw_halfwidth": 0.56,
+   "scale": 2.34
+  },
+  "model": {
+   "games": 2876,
+   "log_loss": 0.8082,
+   "accuracy": 0.6488,
+   "brier": 0.468
+  },
+  "baseline": {
+   "games": 2876,
+   "log_loss": 1.0059,
+   "accuracy": 0.4419,
+   "brier": 0.6133
+  }
+ },
+ "weeks": [
+  {
+   "week_of": "2026-09-14",
+   "result_model": {
+    "draw_halfwidth": 0.63,
+    "scale": 2.69
+   },
+   "model": {
+    "games": 5479,
+    "log_loss": 0.8661,
+    "accuracy": 0.622,
+    "brier": 0.5057
+   },
+   "baseline": {
+    "games": 5479,
+    "log_loss": 1.0018,
+    "accuracy": 0.4587,
+    "brier": 0.6103
+   }
+  },
+  {
+   "week_of": "2026-09-21",
+   "result_model": {
+    "draw_halfwidth": 0.6,
+    "scale": 2.7
+   },
+   "model": {
+    "games": 5906,
+    "log_loss": 0.8255,
+    "accuracy": 0.657,
+    "brier": 0.4775
+   },
+   "baseline": {
+    "games": 5906,
+    "log_loss": 0.9925,
+    "accuracy": 0.4634,
+    "brier": 0.6054
+   }
+  },
+  {
+   "week_of": "2026-09-28",
+   "result_model": {
+    "draw_halfwidth": 0.58,
+    "scale": 2.63
+   },
+   "model": {
+    "games": 4626,
+    "log_loss": 0.8015,
+    "accuracy": 0.6576,
+    "brier": 0.4625
+   },
+   "baseline": {
+    "games": 4626,
+    "log_loss": 0.9911,
+    "accuracy": 0.4682,
+    "brier": 0.6045
+   }
+  },
+  {
+   "week_of": "2026-10-05",
+   "result_model": {
+    "draw_halfwidth": 0.57,
+    "scale": 2.57
+   },
+   "model": {
+    "games": 3782,
+    "log_loss": 0.8108,
+    "accuracy": 0.6565,
+    "brier": 0.4673
+   },
+   "baseline": {
+    "games": 3782,
+    "log_loss": 1.0069,
+    "accuracy": 0.4569,
+    "brier": 0.6129
+   }
+  },
+  {
+   "week_of": "2026-10-12",
+   "result_model": {
+    "draw_halfwidth": 0.57,
+    "scale": 2.53
+   },
+   "model": {
+    "games": 7217,
+    "log_loss": 0.7789,
+    "accuracy": 0.676,
+    "brier": 0.4471
+   },
+   "baseline": {
+    "games": 7217,
+    "log_loss": 0.9909,
+    "accuracy": 0.4712,
+    "brier": 0.6042
+   }
+  },
+  {
+   "week_of": "2026-10-19",
+   "result_model": {
+    "draw_halfwidth": 0.56,
+    "scale": 2.45
+   },
+   "model": {
+    "games": 6705,
+    "log_loss": 0.771,
+    "accuracy": 0.6838,
+    "brier": 0.4405
+   },
+   "baseline": {
+    "games": 6705,
+    "log_loss": 0.998,
+    "accuracy": 0.4606,
+    "brier": 0.6083
+   }
+  },
+  {
+   "week_of": "2026-10-26",
+   "result_model": {
+    "draw_halfwidth": 0.56,
+    "scale": 2.41
+   },
+   "model": {
+    "games": 4852,
+    "log_loss": 0.7544,
+    "accuracy": 0.6898,
+    "brier": 0.4307
+   },
+   "baseline": {
+    "games": 4852,
+    "log_loss": 1.0018,
+    "accuracy": 0.4627,
+    "brier": 0.61
+   }
+  },
+  {
+   "week_of": "2026-11-02",
+   "result_model": {
+    "draw_halfwidth": 0.56,
+    "scale": 2.37
+   },
+   "model": {
+    "games": 5439,
+    "log_loss": 0.7682,
+    "accuracy": 0.6768,
+    "brier": 0.4405
+   },
+   "baseline": {
+    "games": 5439,
+    "log_loss": 0.9986,
+    "accuracy": 0.4517,
+    "brier": 0.6091
+   }
+  },
+  {
+   "week_of": "2026-11-09",
+   "result_model": {
+    "draw_halfwidth": 0.56,
+    "scale": 2.35
+   },
+   "model": {
+    "games": 3786,
+    "log_loss": 0.7855,
+    "accuracy": 0.6635,
+    "brier": 0.4509
+   },
+   "baseline": {
+    "games": 3786,
+    "log_loss": 1.0103,
+    "accuracy": 0.4857,
+    "brier": 0.6131
+   }
+  },
+  {
+   "week_of": "2026-11-16",
+   "result_model": {
+    "draw_halfwidth": 0.56,
+    "scale": 2.34
+   },
+   "model": {
+    "games": 2876,
+    "log_loss": 0.8082,
+    "accuracy": 0.6488,
+    "brier": 0.468
+   },
+   "baseline": {
+    "games": 2876,
+    "log_loss": 1.0059,
+    "accuracy": 0.4419,
+    "brier": 0.6133
+   }
+  }
+ ],
+ "season_to_date": {
+  "model": {
+   "games": 50668,
+   "log_loss": 0.7958,
+   "accuracy": 0.6648
+  },
+  "baseline_log_loss": 0.9986
+ },
+ "result_model_fit": {
+  "draw_halfwidth": 0.56,
+  "scale": 2.34,
+  "games": 52734
+ }
+}

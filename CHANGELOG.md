@@ -4,6 +4,7 @@
 - SoS is leave-one-out: each opponent is re-rated without the measured team's games, so beating an opponent no longer lowers your SoS and losing to it no longer raises it (decision 0011). `sos_full` keeps the old number for 1.6.
 - Each team carries `rating_se`, `rank_band` and, on thin schedules, `provisional`; each table carries `margin_sd`. Ratings and ranks are unchanged.
 - `model/backtest.py`: weekly out-of-sample check (log loss, accuracy, Brier vs a base-rate baseline) written to `runs/<week>/backtest.json`; `rate.result_probs` and `params.result_model` give win/draw/loss chances.
+- The week of 2026-11-23 was re-published under 1.6.0 on 2026-11-30 (same ledger; only SoS and the new fields changed, no rank moved). The 1.5.0 tables for that week stay in this repo's history.
 - Tests: fixtures carry a date again (five tests had failed since 1.5.0 added last_game); four new tests.
 
 ## 1.5.0 — 2026-11-26
