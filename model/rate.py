@@ -60,8 +60,9 @@ def load_aliases(path=os.path.join(ROOT, "teams", "aliases.csv")):
     return out
 
 
-def solve(games, cap, lam, event_weight):
-    """Return (ratings dict, home edge). games: dicts with home, away, hs, as_, neutral."""
+def design(games, cap, lam, event_weight):
+    """Design matrix for the margin model: one row per game, a +1/-1 column per team and a
+    home-edge column for league games. Returns teams, A, y, w and the ridge penalty P."""
     teams = sorted({g["home"] for g in games} | {g["away"] for g in games})
     idx = {t: i for i, t in enumerate(teams)}
     n = len(teams)
@@ -74,9 +75,65 @@ def solve(games, cap, lam, event_weight):
             w[k] = event_weight
         y[k] = max(-cap, min(cap, g["hs"] - g["as_"]))
     P = np.eye(n + 1) * lam; P[n, n] = 1e-6
+    return teams, idx, A, y, w, P
+
+
+def solve(games, cap, lam, event_weight):
+    """Return (ratings dict, home edge). games: dicts with home, away, hs, as_, neutral."""
+    teams, idx, A, y, w, P = design(games, cap, lam, event_weight)
+    n = len(teams)
     Aw = A * w[:, None]
     b = np.linalg.solve(A.T @ Aw + P, Aw.T @ y)
     return dict(zip(teams, b[:n])), float(b[n])
+
+
+def fit_detail(games, cap, lam, event_weight):
+    """The base solve plus what the 1.6 columns need (decision 0011).
+
+    Returns ratings, home edge, each team's rating standard error, the residual standard
+    deviation of the capped margin (sigma), and leave-one-out opponent ratings: for every
+    team t and opponent o, o's rating re-solved with all of t's games removed. The
+    re-solve is exact (a Woodbury update of the full solve, not an approximation)."""
+    teams, idx, A, y, w, P = design(games, cap, lam, event_weight)
+    n = len(teams)
+    Aw = A * w[:, None]
+    M = A.T @ Aw + P
+    Minv = np.linalg.inv(M)
+    rhs = Aw.T @ y
+    b = Minv @ rhs
+    resid = y - A @ b
+    # effective degrees of freedom of a ridge fit = trace of the hat matrix
+    edf = float(np.sum((A @ Minv) * Aw))
+    dof = max(float(w.sum()) - edf, 1.0)
+    sigma = math.sqrt(float(np.sum(w * resid ** 2)) / dof)
+    # Bayesian reading of the ridge penalty (prior sd sigma/sqrt(lambda)): Cov(b) = sigma^2 M^-1.
+    # A team with few games keeps a wide error instead of a falsely tight one.
+    se = {t: sigma * math.sqrt(max(Minv[i, i], 0.0)) for t, i in idx.items()}
+    team_rows = collections.defaultdict(list)
+    for k, g in enumerate(games):
+        team_rows[g["home"]].append(k)
+        if g["away"] != g["home"]:
+            team_rows[g["away"]].append(k)
+    loo = {}
+    for t, rows in team_rows.items():
+        U = A[rows]; ws = w[rows]
+        MU = Minv @ U.T                                     # (n+1) x s
+        z = b - MU @ (ws * y[rows])                         # M^-1 (rhs without t's games)
+        K = np.diag(1.0 / ws) - U @ MU                      # Woodbury core, s x s
+        b2 = z + MU @ np.linalg.solve(K, U @ z)
+        for k in rows:
+            o = games[k]["away"] if games[k]["home"] == t else games[k]["home"]
+            loo[(t, o)] = float(b2[idx[o]])                 # o's rating with none of t's games
+    return dict(zip(teams, b[:n])), float(b[n]), se, sigma, loo
+
+
+def result_probs(margin, draw_halfwidth, scale):
+    """Win/draw/loss chances for the home (first-listed) team from a predicted goal margin:
+    an ordered-probit reading of the margin with a draw zone of +/- draw_halfwidth goals."""
+    phi = lambda x: 0.5 * (1 + math.erf(x / math.sqrt(2)))
+    pw = 1 - phi((draw_halfwidth - margin) / scale)
+    pl = phi((-draw_halfwidth - margin) / scale)
+    return pw, max(1 - pw - pl, 0.0), pl
 
 
 def components(games):
@@ -163,7 +220,8 @@ def bridge_offsets(ratings, comps, ref, min_links):
 
 
 def rate_table(games, p, force_national=False, ref=None, league=None):
-    ratings, hfa = solve(games, p["margin_cap"], p["ridge_lambda"], p["event_weight"])
+    ratings, hfa, se_fit, sigma, loo = fit_detail(games, p["margin_cap"], p["ridge_lambda"], p["event_weight"])
+    se_data = dict(se_fit)          # before any bridge error: how much the games alone pin the team
     comps = components(games)
     share = len(comps[0]) / sum(len(c) for c in comps)
     connected = share >= p["national_threshold"]
@@ -175,7 +233,10 @@ def rate_table(games, p, force_national=False, ref=None, league=None):
     if bridged:
         off, se, links = bridge_offsets(ratings, comps, ref or {}, min_links)
         ratings = {t: r + off[comp_of[t]] for t, r in ratings.items()}
-    st = {t: dict(gp=0, w=0, d=0, l=0, gf=0, ga=0, opp=[], conf=collections.Counter(), tier=collections.Counter()) for t in ratings}
+        loo = {(t, o): r + off[comp_of[o]] for (t, o), r in loo.items()}
+        # a bridged group's position is itself an estimate: add the bridge error to its teams
+        se_fit = {t: math.hypot(e, se[comp_of[t]] if comp_of[t] != 0 else 0.0) for t, e in se_fit.items()}
+    st = {t: dict(gp=0, w=0, d=0, l=0, gf=0, ga=0, opp=[], opp_loo=[], conf=collections.Counter(), tier=collections.Counter()) for t in ratings}
     for g in games:
         for t, tr in ((g["home"], g.get("tier_home")), (g["away"], g.get("tier_away"))):
             if tr:
@@ -183,7 +244,7 @@ def rate_table(games, p, force_national=False, ref=None, league=None):
     for g in games:
         for t, o, f, a, c in ((g["home"], g["away"], g["hs"], g["as_"], g.get("conf_home")),
                               (g["away"], g["home"], g["as_"], g["hs"], g.get("conf_away"))):
-            s = st[t]; s["gp"] += 1; s["gf"] += f; s["ga"] += a; s["opp"].append(ratings[o])
+            s = st[t]; s["gp"] += 1; s["gf"] += f; s["ga"] += a; s["opp"].append(ratings[o]); s["opp_loo"].append(loo.get((t, o), ratings[o]))
             s["w" if f > a else "d" if f == a else "l"] += 1
             if c:
                 s["conf"][c] += 1
@@ -232,12 +293,24 @@ def rate_table(games, p, force_national=False, ref=None, league=None):
         for sign in (1, -1):
             for i in range(1, len(comps)):
                 widen({t: r + (sign * 1.96 * se[i] if comp_of[t] == i else 0) for t, r in ratings.items()})
+    # rating-uncertainty band: the rank this team would hold at rating +/- 1.96 standard errors,
+    # everyone else held fixed (decision 0011). Thin schedules get wide bands.
+    band_lo, band_hi = {}, {}
+    for t in eligible:
+        for sign, store in ((1, band_lo), (-1, band_hi)):
+            moved = dict(ratings); moved[t] = ratings[t] + sign * 1.96 * se_fit[t]
+            store[t] = rank_order(moved, eligible, comp_of, national, tb, band)[t]
+    prov = p.get("provisional_se_ratio")
     rows = []
     for t in eligible:
         s = st[t]
         row = dict(team=t, conf=team_conf[t], group=comp_of[t], rank=base[t], range=[lo[t], hi[t]],
-                   rating=round(float(ratings[t]), 3), sos=round(float(np.mean(s["opp"])), 3),
+                   rating=round(float(ratings[t]), 3), rating_se=round(float(se_fit[t]), 3),
+                   rank_band=[band_lo[t], band_hi[t]],
+                   sos=round(float(np.mean(s["opp_loo"])), 3), sos_full=round(float(np.mean(s["opp"])), 3),
                    gp=s["gp"], w=s["w"], d=s["d"], l=s["l"], gf=s["gf"], ga=s["ga"], gd=s["gf"] - s["ga"])
+        if prov is not None and se_data[t] > prov * sigma:   # thin schedule: games cut little of the prior
+            row["provisional"] = True
         if region.get(t):
             row["region"] = region[t]
         if s["tier"]:
@@ -249,7 +322,7 @@ def rate_table(games, p, force_national=False, ref=None, league=None):
     used = sorted({r["group"] for r in rows})
     out = dict(national=national, main_share=round(share, 3), groups=len(comps),
                group_labels={str(i): labels[i] for i in used},
-               home_edge=round(hfa, 3), games=len(games), last_game=max(g["date"] for g in games), table=rows)
+               home_edge=round(hfa, 3), margin_sd=round(sigma, 3), games=len(games), last_game=max(g["date"] for g in games), table=rows)
     if reg:
         if reg.get("conference_prefix"):
             cnt = collections.Counter(x.get("region") for x in rows if x.get("region"))

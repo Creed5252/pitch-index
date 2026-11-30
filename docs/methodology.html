@@ -79,7 +79,7 @@ footer{margin-top:48px;font-size:13px;color:var(--muted);border-top:1px solid va
 
 <h2 id="what">1. What the rating means</h2>
 <p>A team's <strong>rating</strong> is the number of goals it would be expected to beat an average team in its own table by, on a neutral field. A rating of <code>+2.0</code> means "about two goals better than the typical team in this league and age group." Ratings are comparable within one table (for example ECNL Girls U15) and not across tables.</p>
-<p>The <strong>rank</strong> is simply the order of ratings. The <strong>SoS</strong> column is the average rating of the opponents a team has actually played.</p>
+<p>The <strong>rank</strong> is simply the order of ratings. The <strong>SoS</strong> column is the average rating of the opponents a team has actually played, with each opponent rated without its games against that team (see section 4).</p>
 
 <h2 id="games">2. Which games count</h2>
 <table>
@@ -103,7 +103,7 @@ footer{margin-top:48px;font-size:13px;color:var(--muted);border-top:1px solid va
   <tr><td>Home field</td><td>A small home edge is estimated from the data for league games. Showcases and qualifiers are neutral.</td><td>See section 5.</td></tr>
   <tr><td>Event type</td><td>Showcase and qualifier games weigh the same as league games (weight 1.0).</td><td>They matter most for connecting conferences, not because they count double.</td></tr>
   <tr><td>Recency</td><td>No decay in v1. Every game this season counts equally.</td><td>Season sample sizes are still small. A recency option will be tested and announced before use.</td></tr>
-  <tr><td>Number of games</td><td>No minimum. Every team with a scored game is ranked.</td><td>Rankings settle as the season unfolds, as in any sport. A team with few games gets a wider rank range, and shrinkage keeps it from jumping too far on a handful of results.</td></tr>
+  <tr><td>Number of games</td><td>No minimum. Every team with a scored game is ranked.</td><td>Rankings settle as the season unfolds, as in any sport. A team with few games gets a wider rank band and is marked <em>provisional</em>, and shrinkage keeps it from jumping too far on a handful of results.</td></tr>
   <tr><td>Shrinkage</td><td>Every rating is gently pulled toward 0 (average).</td><td>Stops a team with a few lopsided results from jumping to the top.</td></tr>
 </table>
 
@@ -112,6 +112,7 @@ footer{margin-top:48px;font-size:13px;color:var(--muted);border-top:1px solid va
 <p>In practice, a team's rating is very close to:</p>
 <pre>rating  ≈  average capped margin  +  average opponent rating (SoS)</pre>
 <p>So a team that wins by two every week against strong opponents rates higher than a team that wins by three against weak ones.</p>
+<p>The published <strong>SoS</strong> number rates each opponent with the measured team's own games taken out. Otherwise a team that beats an opponent badly drags that opponent's rating down and lowers its own SoS, and a team that loses to an opponent props it up and raises its own SoS. Taking the team's games out first means SoS measures who you played, not how you did against them. It changes the SoS column only; ratings and ranks are solved exactly as before.</p>
 
 <h2 id="home">5. Home field</h2>
 <p>For league games we estimate one home-edge number per table from the results themselves (it is usually 0.1 to 0.3 goals). The home team's result is adjusted by that amount before it counts. Showcase, qualifier and tournament games are treated as neutral sites.</p>
@@ -174,12 +175,13 @@ footer{margin-top:48px;font-size:13px;color:var(--muted);border-top:1px solid va
 
 <details><summary>The exact math <span class="tag">formula</span></summary>
 <p>For a table with <em>n</em> teams and <em>m</em> games, unknowns are the ratings <em>r<sub>1</sub>…r<sub>n</sub></em> and a home edge <em>h</em>. Each game <em>k</em> between home team <em>i</em> and away team <em>j</em> gives one row:</p>
-<pre>r_i − r_j + h·[league game]  ≈  clip(goals_i − goals_j, −4, +4)</pre>
+<pre>r_i − r_j + h·[league game]  ≈  clip(goals_i − goals_j, −6, +6)</pre>
 <p>We solve the ridge-regularized least-squares problem:</p>
 <pre>minimize  Σ_k ( r_i − r_j + h·home_k − y_k )²  +  λ · Σ_t r_t²
 λ = 1.0   (home edge h is not shrunk)</pre>
 <p>which has the closed-form solution <code>b = (AᵀA + λI)⁻¹ Aᵀy</code>, where each row of <em>A</em> has +1 for the home team, −1 for the away team and 1 in the home column for league games.</p>
-<p>SoS for a team is the mean of its opponents' ratings over the games it played (counting repeat opponents each time).</p>
+<p>SoS for team <em>t</em> is the mean, over the games <em>t</em> played (repeat opponents count each time), of each opponent's rating from a re-solve with all of <em>t</em>'s games removed. The re-solve is exact, done as a low-rank update of the full solution rather than an approximation. In a placed (<em>est.</em>) conference the opponent keeps its conference's placement.</p>
+<p><strong>Rating uncertainty.</strong> σ is the residual standard deviation of the capped margins, using the effective degrees of freedom of the ridge fit. Reading the shrinkage as a prior, each team's rating standard error is σ·√[(AᵀA + λI)⁻¹]<sub>tt</sub>; for a placed conference the placement error is added in quadrature. The <strong>rank band</strong> is the rank the team would hold at its rating ± 1.96 standard errors with every other team held fixed. A team is <em>provisional</em> when its games alone leave its standard error above 0.6·σ (in practice, about three games or fewer). Provisional teams are still ranked (decision 0006); the flag says the spot is still settling.</p>
 </details>
 
 <details><summary>Every parameter, in one table <span class="tag">parameters</span></summary>
@@ -192,6 +194,7 @@ footer{margin-top:48px;font-size:13px;color:var(--muted);border-top:1px solid va
   <tr><td>Minimum games to rank</td><td class="num">none</td><td>—</td></tr>
   <tr><td>National threshold</td><td class="num">80%</td><td>share of teams in the largest connected group</td></tr>
   <tr><td>Recency decay</td><td class="num">none</td><td>—</td></tr>
+  <tr><td>Provisional flag</td><td class="num">0.6·σ</td><td>rating error from games alone</td></tr>
 </table>
 <p>Any change to a parameter gets a new methodology version number, a changelog entry, and a re-run of the current week so the effect is visible.</p>
 </details>
@@ -215,6 +218,11 @@ footer{margin-top:48px;font-size:13px;color:var(--muted);border-top:1px solid va
 
 <details><summary>How the rank range is computed <span class="tag">stability</span></summary>
 <p>Six alternate runs, each changing one setting: cap 5, cap 8, λ 0.5, λ 2.0, event weight 0.75, event weight 1.5. For each team we record the best and worst rank across the base run plus those six. Nothing is averaged; the range is the honest min and max.</p>
+</details>
+
+<details><summary>How well the ratings predict (weekly backtest) <span class="tag">validation</span></summary>
+<p>Every week we go back through the season and, for each weekly cutoff, rate every table on the games before it, then predict the following week's games between teams that had already played. A predicted margin becomes win, draw and loss chances through an ordered-probit reading with a draw zone; the two numbers that shape it are fitted only on earlier weeks, so every scored week is games the model had not seen. We publish three scores for each week: log loss (lower is better), how often the most likely result happened, and the Brier score, next to a baseline that only knows how often home wins, draws and away wins happen.</p>
+<p>Through the week of Nov 16, 2026 (ten scored weeks, 50,668 games): log loss 0.80 against 1.00 for the baseline, and the most likely result happened 66.5% of the time. The latest week's numbers are in that week's <code>backtest.json</code>.</p>
 </details>
 
 <details><summary>Data sources and how we collect them <span class="tag">sources</span></summary>
@@ -248,6 +256,7 @@ python model/rate.py --week 2026-12-08</pre>
 <details><summary>Changelog <span class="tag">versions</span></summary>
 <table>
   <tr><th>Version</th><th>Date</th><th>Change</th></tr>
+  <tr><td>1.6</td><td>Nov 29, 2026</td><td>Leave-one-out SoS; rating standard error, rank band and provisional flag for each team; weekly predictive backtest (decision 0011). Ratings and ranks unchanged.</td></tr>
   <tr><td>1.4</td><td>Nov 20, 2026</td><td>Margin cap raised from 4 to 6 (stability runs at 5 and 8). MLS NEXT and NAL notes. N1L caveat.</td></tr>
   <tr><td>1.3</td><td>Nov 20, 2026</td><td>GA, DPL and N1L always national; GA/DPL West/East views; N1L Premier 1 / Premier 2 lists and conference filter; club links accepted from any main group that spans 2+ conferences with 20+ teams.</td></tr>
   <tr><td>1.2</td><td>Nov 20, 2026</td><td>Tie tiers (0.10 band, then GD, GF, GA per game); EA and EA2 always national; EA West/East region views; rank range removed from the page; GD column; Rating/SoS explainers.</td></tr>

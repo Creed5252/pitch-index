@@ -1,5 +1,5 @@
 {
-  "version": "1.5.0",
+  "version": "1.6.0",
   "margin_cap": 6,
   "ridge_lambda": 1.0,
   "event_weight": 1.0,
@@ -59,6 +59,7 @@
   },
   "bridge_min_links": 3,
   "tie_band": 0.1,
+  "provisional_se_ratio": 0.6,
   "regions": {
     "EA": {
       "conferences": {
@@ -165,5 +166,14 @@
       },
       "events": {}
     }
+  },
+  "backtest": {
+    "first_cutoff": "2026-09-07",
+    "min_fit_games": 500
+  },
+  "result_model": {
+    "draw_halfwidth": 0.56,
+    "scale": 2.34,
+    "fitted": "2026-11-23 backtest, 52,734 out-of-sample games"
   }
 }

@@ -5,7 +5,7 @@ import rate
 P = dict(margin_cap=4, ridge_lambda=1.0, event_weight=1.0, min_games=1, national_threshold=0.8, stability_variants=[])
 
 def g(h, a, hs, as_, neutral=True):
-    return dict(home=h, away=a, hs=hs, as_=as_, neutral=neutral)
+    return dict(home=h, away=a, hs=hs, as_=as_, neutral=neutral, date="2026-09-01")
 
 def test_stronger_team_rates_higher():
     games = [g("A", "B", 2, 0), g("B", "C", 2, 0), g("A", "C", 3, 0)]
@@ -74,15 +74,15 @@ def test_club_key_strips_team_numbers():
     assert rate.club_key("AC Brea (2)") == rate.club_key("AC Brea") == rate.club_key("AC Brea 2")
 
 def test_regions_from_conference_and_event():
-    games = [dict(home="W1", away="W2", hs=1, as_=0, neutral=False, conf_home="PACNW", conf_away="PACNW"),
-             dict(home="W1", away="X", hs=1, as_=0, neutral=True, event="ev W")]
+    games = [dict(home="W1", away="W2", hs=1, as_=0, neutral=False, conf_home="PACNW", conf_away="PACNW", date="2026-09-01"),
+             dict(home="W1", away="X", hs=1, as_=0, neutral=True, event="ev W", date="2026-09-01")]
     p = dict(P, regions={"EA": {"conferences": {"West": ["PACNW"], "East": ["Texas"]}, "events": {"ev W": "West"}}})
     out = rate.rate_table(games, p, league="EA")
     assert {r["team"]: r.get("region") for r in out["table"]} == {"W1": "West", "W2": "West", "X": "West"}
     assert out["regions"] == ["West"]
 
 def test_region_team_override_splits_a_conference():
-    games = [dict(home="Atletico Dallas", away="CF10 Houston FC", hs=1, as_=0, neutral=False, conf_home="Texas", conf_away="Texas")]
+    games = [dict(home="Atletico Dallas", away="CF10 Houston FC", hs=1, as_=0, neutral=False, conf_home="Texas", conf_away="Texas", date="2026-09-01")]
     p = dict(P, regions={"EA": {"conferences": {"East": ["Texas"]},
                                 "team_overrides": [{"conference": "Texas", "pattern": "(?i)\\b(dallas|dfw|el paso)\\b", "region": "West"}]}})
     out = rate.rate_table(games, p, league="EA")
@@ -90,3 +90,53 @@ def test_region_team_override_splits_a_conference():
 
 def test_club_key_strips_aspire_tag():
     assert rate.club_key("Wake FC Aspire 12/13") == rate.club_key("Wake FC GA 12/13") == "wakefc"
+
+
+# 1.6.0 (decision 0011): leave-one-out SoS, rating standard errors, result probabilities
+
+def test_loo_matches_a_full_refit():
+    games = [g("A", "B", 3, 0), g("B", "C", 1, 1), g("C", "D", 2, 1), g("A", "D", 1, 0), g("A", "B", 2, 2, neutral=False)]
+    _, _, _, _, loo = rate.fit_detail(games, 6, 1.0, 1.0)
+    refit, _ = rate.solve([x for x in games if "A" not in (x["home"], x["away"])], 6, 1.0, 1.0)
+    assert abs(loo[("A", "B")] - refit["B"]) < 1e-9 and abs(loo[("A", "D")] - refit["D"]) < 1e-9
+
+def test_loo_sos_does_not_reward_losing_to_the_opponent():
+    # X and Y play the same schedule except one result vs S: X beats S, Y loses to S.
+    base = [g("S", "W", 2, 0), g("S", "W", 1, 0), g("W", "V", 1, 0), g("S", "V", 2, 1)]
+    win = rate.rate_table(base + [g("X", "S", 2, 0), g("X", "V", 1, 0)], P)
+    lose = rate.rate_table(base + [g("X", "S", 0, 2), g("X", "V", 1, 0)], P)
+    sos = lambda out, key: next(r[key] for r in out["table"] if r["team"] == "X")
+    assert sos(win, "sos_full") < sos(lose, "sos_full")          # the old SoS leaned on X's own result
+    assert abs(sos(win, "sos") - sos(lose, "sos")) < 1e-9         # the new one does not
+
+def test_fewer_games_wider_error_and_band():
+    games = [g("A", "B", 1, 0), g("B", "C", 1, 0), g("C", "A", 0, 1)] * 4 + [g("A", "N", 2, 0)]
+    out = rate.rate_table(games, dict(P, provisional_se_ratio=0.6))
+    row = {r["team"]: r for r in out["table"]}
+    assert row["N"]["rating_se"] > row["B"]["rating_se"]
+    assert row["N"]["rank_band"][1] - row["N"]["rank_band"][0] >= row["B"]["rank_band"][1] - row["B"]["rank_band"][0]
+    assert row["N"].get("provisional") and not row["B"].get("provisional")
+    assert all(r["rank_band"][0] <= r["rank"] <= r["rank_band"][1] for r in out["table"])
+
+def test_result_probs():
+    pw, pd, pl = rate.result_probs(0.0, 0.5, 1.5)
+    assert abs(pw - pl) < 1e-12 and abs(pw + pd + pl - 1) < 1e-12
+    pw2, _, pl2 = rate.result_probs(1.0, 0.5, 1.5)
+    assert pw2 > pw and pl2 < pl
+
+def test_backtest_beats_baseline_on_a_clear_ladder():
+    import datetime as dt, backtest
+    teams = ["T%d" % i for i in range(8)]
+    games, d0 = [], dt.date(2026, 8, 3)
+    for wk in range(10):
+        for i in range(8):
+            for j in range(i + 1, 8):
+                if (i + j + wk) % 3 == 0:
+                    margin = (j - i) // 2
+                    games.append(dict(table="L Boys U14", home=teams[i], away=teams[j], hs=margin, as_=0,
+                                      neutral=True, date=(d0 + dt.timedelta(days=7 * wk + 1)).isoformat()))
+    p = dict(margin_cap=6, ridge_lambda=1.0, event_weight=1.0, version="t",
+             backtest=dict(first_cutoff="2026-08-17", min_fit_games=20))
+    res = backtest.run(games, p, "2026-10-12")
+    assert res["scored_weeks"] >= 3
+    assert res["season_to_date"]["model"]["log_loss"] < res["season_to_date"]["baseline_log_loss"]
